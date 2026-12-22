@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from .mention_spike import spikes_for
 from .models import Stock
 from django import forms
 
@@ -16,6 +17,9 @@ def stock_list(request):
     total_invested = sum(s.invested_amount() for s in stocks)
     total_current = sum(s.current_value() for s in stocks)
     total_pl = total_current - total_invested
+    spikes = spikes_for(stocks)
+    for s in stocks:
+        s.mention_spike = spikes.get(s.stock_symbol.strip().upper()) if s.exchange in ('NYSE', 'NASDAQ') else None
     return render(request, 'stocks/stock_list.html', {
         'stocks': stocks,
         'total_invested': round(total_invested, 2),

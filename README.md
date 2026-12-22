@@ -68,6 +68,9 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+## 💬 Optional: unusual chatter on your stocks
+Set `ASSETFEED_API_KEY` in the environment and the Stock Portfolio page adds a short note next to NYSE and NASDAQ holdings that people suddenly talk about much more than usual. Without the key nothing changes and no request is sent. With it, only the ticker symbols are sent to [AssetFeed](https://assetfeed.com/market-data/api), for up to 10 holdings. A free key has a short and delayed history, so the note always shows the date it refers to.
+
 ## 🏗 Architecture
 Vyra is designed as a **Monolithic Modular** architecture consisting of 31 fully fleshed-out Django apps. Please see our [DOCUMENTATION.md](DOCUMENTATION.md) and [BLUEPRINT](VYRA_WEALTH_OS_BLUEPRINT.md) for a deep dive into the system schemas and models.
 

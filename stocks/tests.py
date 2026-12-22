@@ -1,3 +1,69 @@
-from django.test import TestCase
+import os
+from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
-# Create your tests here.
+from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.test import TestCase
+from django.urls import reverse
+
+from . import mention_spike
+from .models import Stock
+
+
+def series(today, values):
+    return [
+        {'date': (today - timedelta(days=len(values) - i)).isoformat(), 'value': v}
+        for i, v in enumerate(values)
+    ]
+
+
+class FindSpikeTests(TestCase):
+    today = date(2026, 1, 10)
+
+    def test_spike(self):
+        self.assertEqual(
+            mention_spike.find_spike(series(self.today, [10, 10, 10, 40]), self.today),
+            {'ratio': 4.0, 'date': '2026-01-09'},
+        )
+
+    def test_quiet_small_or_short_history_is_ignored(self):
+        for values in ([30, 30, 30, 31], [1, 1, 1, 10], [10, 40], [0, 0, 0, 40]):
+            self.assertIsNone(mention_spike.find_spike(series(self.today, values), self.today))
+
+    def test_old_data_is_ignored(self):
+        old = series(self.today - timedelta(days=10), [10, 10, 10, 40])
+        self.assertIsNone(mention_spike.find_spike(old, self.today))
+
+
+class PortfolioNoteTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        user = User.objects.create_user('u', password='p')
+        for symbol, exchange in (('TSLA', 'NASDAQ'), ('TCS', 'NSE')):
+            Stock.objects.create(user=user, company_name=symbol, stock_symbol=symbol,
+                                 exchange=exchange, quantity=1, buy_price=1, current_price=1)
+        self.client.force_login(user)
+
+    def test_no_key_means_no_request(self):
+        with mock.patch.dict(os.environ, {'ASSETFEED_API_KEY': ''}), \
+                mock.patch.object(mention_spike, '_fetch_series') as fetch:
+            response = self.client.get(reverse('stock_list'))
+        fetch.assert_not_called()
+        self.assertNotContains(response, 'more than usual')
+
+    def test_note_only_for_us_holdings_and_cached(self):
+        today = datetime.now(timezone.utc).date()
+        with mock.patch.dict(os.environ, {'ASSETFEED_API_KEY': 'k'}), \
+                mock.patch.object(mention_spike, '_fetch_series',
+                                  return_value=series(today, [10, 10, 10, 40])) as fetch:
+            self.client.get(reverse('stock_list'))
+            response = self.client.get(reverse('stock_list'))
+        fetch.assert_called_once_with('TSLA', 'k')
+        self.assertContains(response, 'Talked about 4.0x more than usual', count=1)
+
+    def test_page_works_when_the_api_fails(self):
+        with mock.patch.dict(os.environ, {'ASSETFEED_API_KEY': 'k'}), \
+                mock.patch.object(mention_spike, '_fetch_series', side_effect=OSError):
+            response = self.client.get(reverse('stock_list'))
+        self.assertEqual(response.status_code, 200)
