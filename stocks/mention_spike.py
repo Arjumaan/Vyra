@@ -26,6 +26,10 @@ CACHE_SECONDS = 6 * 60 * 60
 RETRY_SECONDS = 15 * 60
 
 
+def _is_weekend(day):
+    return datetime.fromisoformat(day).weekday() >= 5
+
+
 def find_spike(series, today):
     """Return {'ratio', 'date'} when the newest complete day stands out, else None."""
     days = sorted(
@@ -38,7 +42,13 @@ def find_spike(series, today):
     date, latest = days[-1]
     if date < (today - timedelta(days=MAX_AGE_DAYS)).isoformat():
         return None
-    usual = sum(value for _, value in days[:-1]) / len(days[:-1])
+    earlier = days[:-1]
+    if not _is_weekend(date):
+        # Quiet weekends would drag "usual" down and make an ordinary weekday stand out.
+        earlier = [(day, value) for day, value in earlier if not _is_weekend(day)]
+    if len(earlier) < 2:
+        return None
+    usual = sum(value for _, value in earlier) / len(earlier)
     if latest < MIN_MENTIONS or usual <= 0 or latest < SPIKE_RATIO * usual:
         return None
     return {'ratio': round(latest / usual, 1), 'date': date}
