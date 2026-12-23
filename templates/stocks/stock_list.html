@@ -27,6 +27,11 @@
                     <div>
                         <div class="fw-600" style="font-size:0.85rem;">{{ s.company_name }}</div>
                         <div style="font-size:0.75rem;color:var(--text-muted);">{{ s.exchange }}</div>
+                        {% if s.mention_spike %}
+                        <div style="font-size:0.75rem;color:var(--warning);" title="Posts counted by AssetFeed. Not financial advice.">
+                            <i class="bi bi-chat-dots"></i> Talked about {{ s.mention_spike.ratio }}x more than usual on {{ s.mention_spike.date }}
+                        </div>
+                        {% endif %}
                     </div>
                 </div>
             </td>
